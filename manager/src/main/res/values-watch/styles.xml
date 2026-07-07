@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="WearDialogFragmentTheme" parent="Theme.Material3.Dark">
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowSwipeToDismiss">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+
+    <style name="WearAlertDialogStyle" parent="android:Widget.DeviceDefault.Light.ActionButton">
+    </style>
+
+    <style name="WearMaterialAlertDialogStyle" parent="WearAlertDialogStyle">
+    </style>
+
+    <style name="WearAlertDialogShape" parent="ShapeAppearance.Material3.Corner.ExtraLarge">
+        <item name="cornerSize">0dp</item>
+    </style>
+
+    <style name="Theme.Light.Shizuku" parent="Base.AppTheme.Light">
+        <item name="alertDialogTheme">@style/WearDialogFragmentTheme</item>
+        <item name="materialAlertDialogTheme">@style/WearDialogFragmentTheme</item>
+        <item name="android:dialogTheme">@style/WearDialogFragmentTheme</item>
+        <item name="android:alertDialogTheme">@style/WearDialogFragmentTheme</item>
+    </style>
+
+    <style name="Theme.Dark.Shizuku" parent="Base.AppTheme">
+        <item name="alertDialogTheme">@style/WearDialogFragmentTheme</item>
+        <item name="materialAlertDialogTheme">@style/WearDialogFragmentTheme</item>
+        <item name="android:dialogTheme">@style/WearDialogFragmentTheme</item>
+        <item name="android:alertDialogTheme">@style/WearDialogFragmentTheme</item>
+    </style>
+
+    <style name="AppTheme" parent="Theme.Dark.Shizuku" />
+
+    <style name="GrantPermissions" parent="@style/AppTheme">
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>
