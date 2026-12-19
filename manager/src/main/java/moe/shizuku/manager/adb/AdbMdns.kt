@@ -23,26 +23,46 @@ class AdbMdns(
     private val listener = DiscoveryListener(this)
     private val nsdManager: NsdManager = context.getSystemService(NsdManager::class.java)
 
+    @Synchronized
     fun start() {
         if (running) return
         running = true
         if (!registered) {
-            nsdManager.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, listener)
+            runCatching {
+                nsdManager.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, listener)
+            }.onFailure {
+                running = false
+                Log.w(TAG, "Failed to start discovery for $serviceType", it)
+            }
         }
     }
 
+    @Synchronized
     fun stop() {
         if (!running) return
         running = false
         if (registered) {
-            nsdManager.stopServiceDiscovery(listener)
+            runCatching {
+                nsdManager.stopServiceDiscovery(listener)
+            }.onFailure {
+                Log.w(TAG, "Failed to stop discovery for $serviceType", it)
+            }
         }
     }
 
+    @Synchronized
     private fun onDiscoveryStart() {
         registered = true
+        if (!running) {
+            runCatching {
+                nsdManager.stopServiceDiscovery(listener)
+            }.onFailure {
+                Log.w(TAG, "Failed to stop deferred discovery for $serviceType", it)
+            }
+        }
     }
 
+    @Synchronized
     private fun onDiscoveryStop() {
         registered = false
     }

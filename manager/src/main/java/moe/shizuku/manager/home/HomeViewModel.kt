@@ -12,6 +12,7 @@ import moe.shizuku.manager.BuildConfig
 import moe.shizuku.manager.Manifest
 import moe.shizuku.manager.model.ServiceStatus
 import moe.shizuku.manager.adb.AdbMdns
+import moe.shizuku.manager.adb.AdbStarterHelper
 import moe.shizuku.manager.utils.Logger.LOGGER
 import moe.shizuku.manager.utils.ShizukuSystemApis
 import kotlinx.coroutines.Job
@@ -19,9 +20,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import rikka.lifecycle.Resource
 import rikka.shizuku.Shizuku
-import java.io.IOException
-import java.net.InetSocketAddress
-import java.net.Socket
 
 class HomeViewModel : ViewModel() {
 
@@ -75,14 +73,8 @@ class HomeViewModel : ViewModel() {
         }
     }
 
-    private fun isPortReachable(host: String, port: Int): Boolean = try {
-        Socket().use { socket ->
-            socket.connect(InetSocketAddress(host, port), 2000)
-            true
-        }
-    } catch (e: IOException) {
-        false
-    }
+    private fun isPortReachable(host: String, port: Int): Boolean =
+        AdbStarterHelper.isPortReachable(host, port, timeoutMs = 1500)
 
     fun consumeWadbPort() {
         _wadbPort.postValue(-1)

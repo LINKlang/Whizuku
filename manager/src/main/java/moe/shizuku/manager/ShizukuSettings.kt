@@ -22,6 +22,11 @@ object ShizukuSettings {
     const val ITEM_ADB = "item_adb"
     const val ITEM_TERMINAL = "item_terminal"
     const val AUTO_ACTIVATE_WADB = "auto_activate_wadb"
+    const val TCP_MODE = "tcp_mode"
+    const val TCP_PORT = "tcp_port"
+    const val TCP_SECURITY_NOTICE_ACCEPTED = "tcp_security_notice_accepted"
+    const val USER_STOPPED = "user_stopped"
+    const val DEFAULT_TCP_PORT = 5555
 
     private lateinit var preferences: SharedPreferences
     
@@ -88,6 +93,44 @@ object ShizukuSettings {
 
     fun setAutoActivateWadbEnabled(enabled: Boolean) {
         getPreferences().edit().putBoolean(AUTO_ACTIVATE_WADB, enabled).apply()
+    }
+
+    fun isTcpModeEnabled(): Boolean {
+        return getPreferences().getBoolean(TCP_MODE, false)
+    }
+
+    fun setTcpModeEnabled(enabled: Boolean) {
+        getPreferences().edit().putBoolean(TCP_MODE, enabled).apply()
+    }
+
+    fun getTcpPort(): Int {
+        val port = getPreferences().getInt(TCP_PORT, DEFAULT_TCP_PORT)
+        return if (port in 1..65535) port else DEFAULT_TCP_PORT
+    }
+
+    fun setTcpPort(port: Int) {
+        val safePort = if (port in 1..65535) port else DEFAULT_TCP_PORT
+        getPreferences().edit().putInt(TCP_PORT, safePort).apply()
+    }
+
+    fun isTcpSecurityNoticeAccepted(): Boolean {
+        return getPreferences().getBoolean(TCP_SECURITY_NOTICE_ACCEPTED, false)
+    }
+
+    fun setTcpSecurityNoticeAccepted(accepted: Boolean) {
+        getPreferences().edit().putBoolean(TCP_SECURITY_NOTICE_ACCEPTED, accepted).apply()
+    }
+
+    fun isUserStopped(): Boolean {
+        return getPreferences().getBoolean(USER_STOPPED, false)
+    }
+
+    fun setUserStopped(stopped: Boolean) {
+        getPreferences().edit().putBoolean(USER_STOPPED, stopped).apply()
+    }
+
+    fun hasStoredAdbKey(): Boolean {
+        return getPreferences().contains("adbkey")
     }
 
     fun setBlackNightThemeState(enabled: Boolean) {

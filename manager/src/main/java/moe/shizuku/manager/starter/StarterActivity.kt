@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.viewModelScope
 import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
@@ -35,18 +36,22 @@ import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import com.topjohnwu.superuser.CallbackList
 import com.topjohnwu.superuser.Shell
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.shizuku.manager.AppConfig
 import moe.shizuku.manager.AppConstants.EXTRA
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.adb.AdbAuthorizationRequiredException
 import moe.shizuku.manager.adb.AdbClient
 import moe.shizuku.manager.adb.AdbKey
 import moe.shizuku.manager.adb.AdbKeyException
+import moe.shizuku.manager.adb.AdbPairingRequiredException
+import moe.shizuku.manager.adb.AdbStarterHelper
 import moe.shizuku.manager.adb.PreferenceAdbKeyStore
+import moe.shizuku.manager.adb.TcpAdbManager
 import moe.shizuku.manager.app.AppActivity
 import moe.shizuku.manager.ktx.defaultRotaryBehavior
 import moe.shizuku.manager.ktx.rotarySafeBehavior
@@ -151,7 +156,8 @@ class StarterActivity : AppActivity() {
             is AdbKeyException -> getString(R.string.adb_error_key_store)
             is NotRootedException -> getString(R.string.start_with_root_failed)
             is ConnectException -> getString(R.string.cannot_connect_port)
-            is SSLProtocolException -> getString(R.string.adb_pair_required)
+            is SSLProtocolException, is AdbPairingRequiredException -> getString(R.string.adb_pair_required)
+            is AdbAuthorizationRequiredException -> getString(R.string.tcp_mode_status_auth_required)
             else -> error.message ?: error.toString()
         }
 
@@ -245,7 +251,7 @@ class StarterActivity : AppActivity() {
             sb.append("Starting with root...").append('\n').append('\n')
             postResult()
 
-            GlobalScope.launch(Dispatchers.IO) {
+            viewModelScope.launch(Dispatchers.IO) {
                 if (!Shell.getShell().isRoot) {
                     Shell.getCachedShell()?.close()
                     sb.append('\n').append("Can't open root shell, try again...").append('\n')
@@ -278,7 +284,7 @@ class StarterActivity : AppActivity() {
             sb.append("Starting with wireless adb in port $port...").append('\n').append('\n')
             postResult()
 
-            GlobalScope.launch(Dispatchers.IO) {
+            viewModelScope.launch(Dispatchers.IO) {
                 val key = try {
                     AdbKey(PreferenceAdbKeyStore(ShizukuSettings.getPreferences()), "shizuku")
                 } catch (e: Throwable) {
@@ -289,20 +295,30 @@ class StarterActivity : AppActivity() {
                     return@launch
                 }
 
-                val runAdb = { p: Int ->
-                    AdbClient(host, p, key).runCatching {
-                        connect()
-                        shellCommand(Starter.internalCommand) {
+                val client = AdbClient(
+                    host = host,
+                    port = port,
+                    key = key,
+                    onAuthorizationRequired = {
+                        sb.appendLine("Waiting for ADB authorization on device...")
+                        postResult()
+                    }
+                )
+
+                val result = runCatching {
+                    AdbStarterHelper.withCancellableClient(client) { adb ->
+                        adb.connect()
+                        adb.shellCommand(Starter.internalCommand) {
                             sb.append(String(it))
                             postResult()
                         }
-                        close()
                     }
                 }
 
-                runAdb(port).onSuccess {
+                result.onSuccess {
                     waitForService()
                 }.onFailure {
+                    if (it is CancellationException) throw it
                     it.printStackTrace()
                     sb.append('\n').append(Log.getStackTraceString(it))
                     postResult(it)
@@ -311,7 +327,7 @@ class StarterActivity : AppActivity() {
         }
 
         private fun waitForService() {
-            GlobalScope.launch(Dispatchers.IO) {
+            viewModelScope.launch(Dispatchers.IO) {
                 sb.appendLine().appendLine("Waiting for service (attempt ${retryCount + 1})...")
                 postResult()
 
@@ -325,8 +341,8 @@ class StarterActivity : AppActivity() {
                 }
 
                 if (found) {
+                    TcpAdbManager.onBinderReceived()
                     _serviceStarted.postValue(true)
-                    //sb.appendLine("Service detected!")
                     postResult()
                 } else {
                     if (retryCount < 2) { // 3 attempts total (0, 1, 2)

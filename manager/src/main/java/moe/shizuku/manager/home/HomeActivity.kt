@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
@@ -85,13 +86,17 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.Text
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import moe.shizuku.manager.AppConfig
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.adb.AdbKeyException
 import moe.shizuku.manager.adb.AdbMdns
 import moe.shizuku.manager.adb.AdbPairingService
+import moe.shizuku.manager.adb.AdbStarterHelper
+import moe.shizuku.manager.adb.TcpAdbManager
 import moe.shizuku.manager.app.AppActivity
 import moe.shizuku.manager.ktx.defaultRotaryBehavior
 import moe.shizuku.manager.ktx.rotarySafeBehavior
@@ -218,21 +223,27 @@ class HomeActivity : AppActivity() {
         Shizuku.addBinderDeadListener(binderDeadListener)
 
         if (!Shizuku.pingBinder()) {
-            val lastLaunchMode = ShizukuSettings.getLastLaunchMode()
-            if (lastLaunchMode == ShizukuSettings.LaunchMethod.ROOT) {
-                val intent = Intent(this, StarterActivity::class.java).apply {
-                    putExtra(StarterActivity.EXTRA_IS_ROOT, true)
+            if (ShizukuSettings.isTcpModeEnabled()) {
+                if (!ShizukuSettings.isUserStopped()) {
+                    TcpAdbManager.tryRecoverOnAppOpen(this)
                 }
-                startActivity(intent)
-            } else if (lastLaunchMode == ShizukuSettings.LaunchMethod.ADB) {
-                val port = EnvironmentUtils.getAdbTcpPort()
-                if (port > 0) {
+            } else {
+                val lastLaunchMode = ShizukuSettings.getLastLaunchMode()
+                if (lastLaunchMode == ShizukuSettings.LaunchMethod.ROOT) {
                     val intent = Intent(this, StarterActivity::class.java).apply {
-                        putExtra(StarterActivity.EXTRA_IS_ROOT, false)
-                        putExtra(StarterActivity.EXTRA_HOST, "127.0.0.1")
-                        putExtra(StarterActivity.EXTRA_PORT, port)
+                        putExtra(StarterActivity.EXTRA_IS_ROOT, true)
                     }
                     startActivity(intent)
+                } else if (lastLaunchMode == ShizukuSettings.LaunchMethod.ADB) {
+                    val port = EnvironmentUtils.getAdbTcpPort()
+                    if (port > 0) {
+                        val intent = Intent(this, StarterActivity::class.java).apply {
+                            putExtra(StarterActivity.EXTRA_IS_ROOT, false)
+                            putExtra(StarterActivity.EXTRA_HOST, "127.0.0.1")
+                            putExtra(StarterActivity.EXTRA_PORT, port)
+                        }
+                        startActivity(intent)
+                    }
                 }
             }
         }
@@ -242,9 +253,13 @@ class HomeActivity : AppActivity() {
         super.onResume()
         checkServerStatus()
         appsModel.load(onlyCount = true)
-        
+
         // Update home item visibility when returning from settings
         updateItemVisibility()
+
+        if (ShizukuSettings.isTcpModeEnabled() && !Shizuku.pingBinder() && !ShizukuSettings.isUserStopped()) {
+            TcpAdbManager.tryRecoverOnAppOpen(this)
+        }
     }
 
     private var updateItemVisibility: () -> Unit = {}
@@ -297,9 +312,13 @@ class HomeActivity : AppActivity() {
             val localFocusRequester = remember { FocusRequester() }
             val context = LocalContext.current
             val wadbPort by homeModel.wadbPort.observeAsState()
+            val tcpUiState by TcpAdbManager.uiState.collectAsState()
 
-            LaunchedEffect(running, ShizukuSettings.isAutoActivateWadbEnabled()) {
-                if (!running && ShizukuSettings.isAutoActivateWadbEnabled() && !homeModel.userStopped) {
+            LaunchedEffect(running, ShizukuSettings.isAutoActivateWadbEnabled(), tcpUiState.enabled) {
+                if (tcpUiState.enabled) {
+                    // When TCP Mode is enabled, avoid repeatedly enabling Wireless Debugging or running mDNS discovery
+                    homeModel.stopAutoActivateDiscovery()
+                } else if (!running && ShizukuSettings.isAutoActivateWadbEnabled() && !homeModel.userStopped && !ShizukuSettings.isUserStopped()) {
                     if (context.checkSelfPermission(WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED) {
                         val cr = context.contentResolver
                         Settings.Global.putInt(cr, "adb_wifi_enabled", 1)
@@ -361,7 +380,27 @@ class HomeActivity : AppActivity() {
                 }
 
                 if (activeDialog == "adb_connect") {
-                    // Automatically check for 5555 port first regardless of version
+                    homeModel.userStopped = false
+                    TcpAdbManager.onManualStartInitiated()
+
+                    if (ShizukuSettings.isTcpModeEnabled()) {
+                        val configuredPort = ShizukuSettings.getTcpPort()
+                        val reachable = withContext(Dispatchers.IO) {
+                            AdbStarterHelper.isPortReachable(AdbStarterHelper.LOCALHOST, configuredPort)
+                        }
+                        if (reachable) {
+                            val intent = Intent(context, StarterActivity::class.java).apply {
+                                putExtra(StarterActivity.EXTRA_IS_ROOT, false)
+                                putExtra(StarterActivity.EXTRA_HOST, AdbStarterHelper.LOCALHOST)
+                                putExtra(StarterActivity.EXTRA_PORT, configuredPort)
+                            }
+                            context.startActivity(intent)
+                            activeDialog = null
+                            return@LaunchedEffect
+                        }
+                    }
+
+                    // Automatically check for system TCP port first regardless of version
                     val adbTcpPort = EnvironmentUtils.getAdbTcpPort()
                     if (adbTcpPort > 0) {
                         val intent = Intent(context, StarterActivity::class.java).apply {
@@ -372,7 +411,7 @@ class HomeActivity : AppActivity() {
                         context.startActivity(intent)
                         activeDialog = null
                     } else {
-                        // If 5555 is not available, ensure discovery is running (force a refresh)
+                        // If TCP port is not available, ensure discovery is running (force a refresh)
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                             homeModel.startAutoActivateDiscovery(context, force = true)
                             if (context.checkSelfPermission(WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED) {
@@ -384,7 +423,7 @@ class HomeActivity : AppActivity() {
                         }
                     }
                 } else {
-                    if (!ShizukuSettings.isAutoActivateWadbEnabled() || homeModel.userStopped) {
+                    if (ShizukuSettings.isTcpModeEnabled() || !ShizukuSettings.isAutoActivateWadbEnabled() || homeModel.userStopped || ShizukuSettings.isUserStopped()) {
                         homeModel.stopAutoActivateDiscovery()
                     }
                 }
@@ -529,6 +568,8 @@ class HomeActivity : AppActivity() {
                 showButtons = stickyDialog != "adb_connect" || Build.VERSION.SDK_INT < Build.VERSION_CODES.R,
                 onConfirm = if (stickyDialog == "stop") {
                     {
+                        homeModel.userStopped = true
+                        TcpAdbManager.onUserStoppedService()
                         try {
                             Shizuku.exit()
                         } catch (e: Throwable) {
@@ -744,6 +785,7 @@ class HomeActivity : AppActivity() {
                             AlertDialogDefaults.ConfirmButton(
                                 onClick = {
                                     homeModel.userStopped = true
+                                    TcpAdbManager.onUserStoppedService()
                                     try {
                                         rikka.shizuku.Shizuku.exit()
                                     } catch (e: Throwable) {
@@ -1005,6 +1047,8 @@ class HomeActivity : AppActivity() {
             summary = context.getString(R.string.home_root_description),
             iconRes = R.drawable.ic_root_24dp,
             onClick = {
+                homeModel.userStopped = false
+                TcpAdbManager.onManualStartInitiated()
                 val intent = Intent(context, StarterActivity::class.java).apply {
                     putExtra(StarterActivity.EXTRA_IS_ROOT, true)
                 }

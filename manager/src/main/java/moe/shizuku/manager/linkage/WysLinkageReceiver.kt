@@ -12,8 +12,10 @@ import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.adb.AdbMdns
 import moe.shizuku.manager.adb.AdbStarterHelper
+import moe.shizuku.manager.adb.TcpAdbManager
 import moe.shizuku.manager.authorization.AuthorizationManager
 import moe.shizuku.manager.starter.Starter
 import moe.shizuku.manager.utils.NotificationHelper
@@ -101,50 +103,47 @@ class WysLinkageReceiver : BroadcastReceiver() {
             return
         }
 
-        // 2. Wireless ADB Fallback (for non-rooted, paired devices)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            Log.w(TAG, "Linkage: Wireless ADB activation requires Android 11+")
-            return
-        }
-
-        // Auto-enable WADB if we have the permission
-        if (context.checkSelfPermission(WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED) {
-            Log.d(TAG, "Linkage: Auto-enabling Wireless ADB via WRITE_SECURE_SETTINGS.")
-            val cr = context.contentResolver
-            Settings.Global.putInt(cr, "adb_wifi_enabled", 1)
-            Settings.Global.putInt(cr, Settings.Global.ADB_ENABLED, 1)
-            Settings.Global.putLong(cr, "adb_allowed_connection_time", 0L)
-        }
-
+        // 2. Local TCP ADB priority when TCP Mode is enabled (works offline without Wi-Fi or mDNS)
+        TcpAdbManager.onManualStartInitiated()
+        val appContext = context.applicationContext
         val pendingResult = goAsync()
-        kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.Main) {
-            val host = "127.0.0.1"
-            var adbMdns: AdbMdns? = null
-            var portFound = false
-
-            // Replicate manual discovery behavior
-            val observer = androidx.lifecycle.Observer<Int> { port ->
-                if (port > 0 && !portFound) {
-                    portFound = true
-                    kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                        Log.d(TAG, "Linkage: Port $port discovered, starting ADB activation.")
-                        if (AdbStarterHelper.start(host, port)) {
-                            NotificationHelper.notifyServiceStarted(context, caller)
+        kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                if (ShizukuSettings.isTcpModeEnabled()) {
+                    val tcpPort = ShizukuSettings.getTcpPort()
+                    if (AdbStarterHelper.probeTcpAdb(tcpPort) == AdbStarterHelper.TcpProbeResult.AUTHORIZED) {
+                        Log.i(TAG, "Linkage: Using local TCP ADB on port $tcpPort.")
+                        if (AdbStarterHelper.start(AdbStarterHelper.LOCALHOST, tcpPort)) {
+                            NotificationHelper.notifyServiceStarted(appContext, caller)
+                            return@launch
                         }
-                        adbMdns?.stop()
-                        pendingResult.finish()
                     }
                 }
-            }
 
-            adbMdns = AdbMdns(context, AdbMdns.TLS_CONNECT, observer)
-            adbMdns.start()
+                // 3. Wireless ADB Fallback (for non-rooted, paired devices)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                    Log.w(TAG, "Linkage: Wireless ADB activation requires Android 11+")
+                    return@launch
+                }
 
-            // Discovery timeout (10 seconds for better reliability in linkage)
-            delay(10000)
-            if (!portFound) {
-                Log.w(TAG, "Linkage: Wireless ADB port discovery timed out.")
-                adbMdns.stop()
+                if (appContext.checkSelfPermission(WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED) {
+                    Log.d(TAG, "Linkage: Auto-enabling Wireless ADB via WRITE_SECURE_SETTINGS.")
+                    val cr = appContext.contentResolver
+                    Settings.Global.putInt(cr, "adb_wifi_enabled", 1)
+                    Settings.Global.putInt(cr, Settings.Global.ADB_ENABLED, 1)
+                    Settings.Global.putLong(cr, "adb_allowed_connection_time", 0L)
+                }
+
+                val port = AdbStarterHelper.discoverWirelessAdbPort(appContext, timeoutMs = 10_000L)
+                if (port != null) {
+                    Log.d(TAG, "Linkage: Port $port discovered, starting ADB activation.")
+                    if (AdbStarterHelper.start(AdbStarterHelper.LOCALHOST, port)) {
+                        NotificationHelper.notifyServiceStarted(appContext, caller)
+                    }
+                } else {
+                    Log.w(TAG, "Linkage: Wireless ADB port discovery timed out.")
+                }
+            } finally {
                 pendingResult.finish()
             }
         }

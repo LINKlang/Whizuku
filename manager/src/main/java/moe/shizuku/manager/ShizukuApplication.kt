@@ -5,10 +5,12 @@ import android.content.Context
 import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
 import com.topjohnwu.superuser.Shell
+import moe.shizuku.manager.adb.TcpAdbManager
 import moe.shizuku.manager.ktx.logd
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import rikka.core.util.BuildUtils.atLeast30
 import rikka.material.app.LocaleDelegate
+import rikka.shizuku.Shizuku
 import rikka.shizuku.ShizukuProvider
 
 lateinit var application: ShizukuApplication
@@ -36,10 +38,21 @@ class ShizukuApplication : Application() {
         AppCompatDelegate.setDefaultNightMode(ShizukuSettings.getNightMode())
     }
 
+    private val tcpBinderReceivedListener = Shizuku.OnBinderReceivedListener {
+        TcpAdbManager.onBinderReceived()
+    }
+
+    private val tcpBinderDeadListener = Shizuku.OnBinderDeadListener {
+        TcpAdbManager.onBinderDead(this)
+    }
+
     override fun onCreate() {
         super.onCreate()
         application = this
         init(this)
+        TcpAdbManager.initialize()
+        Shizuku.addBinderReceivedListenerSticky(tcpBinderReceivedListener)
+        Shizuku.addBinderDeadListener(tcpBinderDeadListener)
     }
 
 }

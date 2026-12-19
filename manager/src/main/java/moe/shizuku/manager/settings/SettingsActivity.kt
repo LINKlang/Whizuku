@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,7 +55,13 @@ import moe.shizuku.manager.ktx.isComponentEnabled
 import moe.shizuku.manager.ktx.rotarySafeBehavior
 import moe.shizuku.manager.ktx.setComponentEnabled
 import moe.shizuku.manager.ktx.toHtml
+import moe.shizuku.manager.adb.DisableFailureReason
+import moe.shizuku.manager.adb.DisableTcpResult
+import moe.shizuku.manager.adb.TcpAdbManager
+import moe.shizuku.manager.adb.TcpAdbStatus
+import moe.shizuku.manager.adb.TcpAdbUiState
 import moe.shizuku.manager.receiver.BootCompleteReceiver
+import moe.shizuku.manager.ui.components.ShizukuAlertDialog
 import moe.shizuku.manager.ui.theme.WearAppTheme
 import moe.shizuku.manager.utils.CustomTabsHelper
 import rikka.material.app.LocaleDelegate
@@ -80,9 +87,15 @@ class SettingsActivity : AppActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        TcpAdbManager.refreshStatus()
+    }
+
     @Composable
     private fun SettingsActivityWatchContent() {
         val context = LocalContext.current
+        val coroutineScope = rememberCoroutineScope()
         var currentScreen by remember { mutableStateOf(SettingsScreen.Main) }
 
         // Settings states
@@ -95,6 +108,10 @@ class SettingsActivity : AppActivity() {
         var autoActivateWadb by remember { mutableStateOf(ShizukuSettings.isAutoActivateWadbEnabled()) }
         var itemAdb by remember { mutableStateOf(ShizukuSettings.isItemVisible(ShizukuSettings.ITEM_ADB)) }
         var itemTerminal by remember { mutableStateOf(ShizukuSettings.isItemVisible(ShizukuSettings.ITEM_TERMINAL)) }
+
+        val tcpUiState by TcpAdbManager.uiState.collectAsState()
+        var showTcpSecurityDialog by remember { mutableStateOf(false) }
+        var disableFailureReason by remember { mutableStateOf<DisableFailureReason?>(null) }
 
         WearAppTheme {
             AppScaffold {
@@ -127,6 +144,30 @@ class SettingsActivity : AppActivity() {
                                     ShizukuSettings.setAutoActivateWadbEnabled(it)
                                     autoActivateWadb = it
                                 },
+                                tcpUiState = tcpUiState,
+                                onTcpModeChange = { enabled ->
+                                    if (enabled) {
+                                        if (!ShizukuSettings.isTcpSecurityNoticeAccepted()) {
+                                            showTcpSecurityDialog = true
+                                        } else {
+                                            coroutineScope.launch {
+                                                TcpAdbManager.enableTcpMode(context)
+                                            }
+                                        }
+                                    } else {
+                                        coroutineScope.launch {
+                                            val result = TcpAdbManager.disableTcpMode(context)
+                                            if (result is DisableTcpResult.Failed) {
+                                                disableFailureReason = result.reason
+                                            }
+                                        }
+                                    }
+                                },
+                                onRetryTcpMode = {
+                                    coroutineScope.launch {
+                                        TcpAdbManager.enableTcpMode(context)
+                                    }
+                                },
                                 itemAdb = itemAdb,
                                 onItemAdbChange = {
                                     ShizukuSettings.setItemVisible(ShizukuSettings.ITEM_ADB, it)
@@ -149,9 +190,73 @@ class SettingsActivity : AppActivity() {
                     }
                 }
             }
+
+            ShizukuAlertDialog(
+                visible = showTcpSecurityDialog,
+                onDismissRequest = { showTcpSecurityDialog = false },
+                title = stringResource(R.string.tcp_mode_security_title),
+                icon = R.drawable.ic_warning_24,
+                showIcon = true,
+                onConfirm = {
+                    ShizukuSettings.setTcpSecurityNoticeAccepted(true)
+                    showTcpSecurityDialog = false
+                    coroutineScope.launch {
+                        TcpAdbManager.enableTcpMode(context)
+                    }
+                },
+                onDismiss = { showTcpSecurityDialog = false },
+                content = {
+                    Text(
+                        text = stringResource(R.string.tcp_mode_security_message),
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            )
+
+            ShizukuAlertDialog(
+                visible = disableFailureReason != null,
+                onDismissRequest = { disableFailureReason = null },
+                title = stringResource(R.string.tcp_mode_disable_failed_title),
+                icon = R.drawable.ic_warning_24,
+                showIcon = true,
+                onConfirm = { disableFailureReason = null },
+                content = {
+                    val failureMessageRes = when (disableFailureReason) {
+                        DisableFailureReason.AUTHORIZATION_REQUIRED -> R.string.tcp_mode_disable_failed_auth
+                        DisableFailureReason.USB_REQUEST_FAILED -> R.string.tcp_mode_disable_failed_request
+                        DisableFailureReason.PORT_STILL_OPEN, null -> R.string.tcp_mode_disable_failed_still_open
+                    }
+                    Text(
+                        text = stringResource(failureMessageRes),
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            )
         }
     }
 
+    @Composable
+    private fun tcpModeStatusLabel(status: TcpAdbStatus): String {
+        val resId = when (status) {
+            TcpAdbStatus.DISABLED -> R.string.tcp_mode_status_disabled
+            TcpAdbStatus.WAITING_FOR_PAIRING -> R.string.tcp_mode_status_waiting_pairing
+            TcpAdbStatus.SWITCHING_TO_TCP -> R.string.tcp_mode_status_switching
+            TcpAdbStatus.CONNECTING_LOCAL_ADB -> R.string.tcp_mode_status_connecting
+            TcpAdbStatus.ENABLED -> R.string.tcp_mode_status_enabled
+            TcpAdbStatus.ADB_UNAVAILABLE -> R.string.tcp_mode_status_unavailable
+            TcpAdbStatus.AUTHORIZATION_REQUIRED -> R.string.tcp_mode_status_auth_required
+            TcpAdbStatus.DISABLING -> R.string.tcp_mode_status_disabling
+        }
+        return stringResource(resId)
+    }
 
     @OptIn(ExperimentalWearFoundationApi::class)
     @Composable
@@ -166,6 +271,9 @@ class SettingsActivity : AppActivity() {
         onItemWirelessAdbChange: (Boolean) -> Unit,
         autoActivateWadb: Boolean,
         onAutoActivateWadbChange: (Boolean) -> Unit,
+        tcpUiState: TcpAdbUiState,
+        onTcpModeChange: (Boolean) -> Unit,
+        onRetryTcpMode: () -> Unit,
         itemAdb: Boolean,
         onItemAdbChange: (Boolean) -> Unit,
         itemTerminal: Boolean,
@@ -214,7 +322,40 @@ class SettingsActivity : AppActivity() {
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-                
+                item {
+                    SwitchButton(
+                        checked = tcpUiState.enabled,
+                        onCheckedChange = onTcpModeChange,
+                        enabled = !tcpUiState.isBusy,
+                        label = { Text(stringResource(R.string.settings_tcp_mode)) },
+                        secondaryLabel = { Text(tcpModeStatusLabel(tcpUiState.status)) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (tcpUiState.enabled && !tcpUiState.isBusy &&
+                    (tcpUiState.status != TcpAdbStatus.ENABLED || !tcpUiState.serviceRunning)
+                ) {
+                    item {
+                        val actionTitleRes = if (tcpUiState.status == TcpAdbStatus.ENABLED) {
+                            R.string.tcp_mode_action_start_local
+                        } else {
+                            R.string.tcp_mode_action_retry
+                        }
+                        val hintRes = when (tcpUiState.status) {
+                            TcpAdbStatus.WAITING_FOR_PAIRING -> R.string.tcp_mode_hint_pairing
+                            TcpAdbStatus.AUTHORIZATION_REQUIRED -> R.string.tcp_mode_hint_auth
+                            TcpAdbStatus.ENABLED -> R.string.tcp_mode_hint_start_local
+                            else -> R.string.tcp_mode_hint_unavailable
+                        }
+                        TitleCard(
+                            onClick = onRetryTcpMode,
+                            title = { Text(stringResource(actionTitleRes)) },
+                            subtitle = { Text(stringResource(hintRes)) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
                 // Home Items
                 item {
                     ListHeader {
