@@ -481,13 +481,8 @@ class HomeActivity : AppActivity() {
                         }
 
                         if (isPrimaryUser) {
-                            val root = EnvironmentUtils.isRooted()
-                            val rootRestart = running && status.uid == 0
-
-                            if (root) {
-                                item {
-                                    StartRootCard(rootRestart)
-                                }
+                            item {
+                                StartRootCard()
                             }
 
                             if (itemWirelessAdbVisible) {
@@ -1040,11 +1035,10 @@ class HomeActivity : AppActivity() {
     }
 
     @Composable
-    private fun StartRootCard(rootRestart: Boolean) {
+    private fun StartRootCard() {
         val context = this@HomeActivity
         HomeCard(
             title = context.getString(R.string.home_root_title),
-            summary = context.getString(R.string.home_root_description),
             iconRes = R.drawable.ic_root_24dp,
             onClick = {
                 homeModel.userStopped = false

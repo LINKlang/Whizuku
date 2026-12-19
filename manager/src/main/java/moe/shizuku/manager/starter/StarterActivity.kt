@@ -334,10 +334,10 @@ class StarterActivity : AppActivity() {
                 var found = false
                 for (i in 1..20) { // 10 seconds, check every 500ms
                     delay(500)
-                    if (Shizuku.pingBinder()) {
-                        found = true
-                        break
-                    }
+                    if (!Shizuku.pingBinder()) continue
+                    if (root && runCatching { Shizuku.getUid() }.getOrDefault(-1) != 0) continue
+                    found = true
+                    break
                 }
 
                 if (found) {

@@ -69,7 +69,7 @@
     <string name="adb_pairing_tutorial_content_network_limation_not_foreground">Some systems (such as MIUI) disallow apps to access the network when they are not visible, even if the app uses foreground service as standard. Please disable battery optimization features for Whizuku on such systems.</string>
 
     <!-- Home - Root -->
-    <string name="home_root_title"><![CDATA[Start (for rooted devices)]]></string>
+    <string name="home_root_title">Start with root</string>
     <string name="home_root_description"><![CDATA[In addition, Whizuku can be started automatically on boot. If not, please check if your system or third-party tools have restricted Whizuku.<br>You can refer to %s.]]></string>
     <string name="home_root_description_sui"><![CDATA[If you are using Magisk, you can try %1$s. For root users, it will eventually replace Whizuku. Note, existing applications needs to change a little to use %2$s.]]></string>
     <string name="home_root_button_start">Start</string>

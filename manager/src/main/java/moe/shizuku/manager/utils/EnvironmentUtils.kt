@@ -3,17 +3,12 @@ package moe.shizuku.manager.utils
 import android.content.Context
 import android.os.SystemProperties
 import android.provider.Settings
-import java.io.File
 
 object EnvironmentUtils {
 
     @JvmStatic
     fun isWatch(context: Context): Boolean {
         return true
-    }
-
-    fun isRooted(): Boolean {
-        return System.getenv("PATH")?.split(File.pathSeparatorChar)?.find { File("$it/su").exists() } != null
     }
 
     fun getAdbTcpPort(): Int {
