@@ -74,8 +74,23 @@
     <string name="home_root_description_sui"><![CDATA[If you are using Magisk, you can try %1$s. For root users, it will eventually replace Whizuku. Note, existing applications needs to change a little to use %2$s.]]></string>
     <string name="home_root_button_start">Start</string>
     <string name="home_root_button_restart">Restart</string>
-    <string name="start_with_root" translatable="false">Starting with root</string>
-    <string name="start_with_wireless_adb" translatable="false">Starting with wireless adb</string>
+    <string name="home_dfroot_title">Start with DirtyFrag temporary root</string>
+    <string name="home_dfroot_description">Run the one-click exploit first to get temporary root, then tap here to start Whizuku via the DirtyFrag root daemon. This must be repeated after every reboot.</string>
+    <string name="dfroot_starter_title">DirtyFrag Root</string>
+    <string name="dfroot_starting">Starting Whizuku via DirtyFrag temporary root…</string>
+    <string name="dfroot_not_available">DirtyFrag root daemon not found. Run the one-click exploit first, wait for it to finish, then try again.</string>
+    <string name="dfroot_attempt">Attempt %1$d of %2$d: starting Whizuku service…</string>
+    <string name="dfroot_daemon_returned">Root daemon exited with code %1$d.</string>
+    <string name="dfroot_daemon_timeout">Timed out waiting for the DirtyFrag root daemon.</string>
+    <string name="dfroot_daemon_no_exit_code">Root daemon finished without reporting an exit code.</string>
+    <string name="dfroot_waiting">Waiting for the Whizuku service…</string>
+    <string name="dfroot_retry">Service not detected. Retrying…</string>
+    <string name="dfroot_success">Whizuku is now running with DirtyFrag temporary root. This window will close in 3 seconds.</string>
+    <string name="dfroot_failed">Failed to start (exit code %1$d). Make sure the one-click exploit has been run since the last reboot and SELinux is Permissive, then try again.</string>
+    <string name="dfroot_failed_comm">Could not communicate with the DirtyFrag root daemon. Make sure the one-click exploit has been run since the last reboot and SELinux is Permissive, then try again.</string>
+    <string name="dfroot_failed_timeout">The DirtyFrag root daemon did not respond in time. Make sure the one-click exploit has been run since the last reboot, then try again.</string>
+    <string name="dfroot_failed_service_timeout">Whizuku service not detected after %1$d attempts. Make sure SELinux is Permissive, then try again.</string>
+    <string name="start_with_root">Starting with root…</string>
 
     <!-- Home - Application management -->
     <string name="home_app_management_title">Application management</string>
@@ -151,6 +166,7 @@ With %1$s, in any terminal app, you can connect to and interact with the shell r
     <string name="tcp_mode_disable_failed_still_open">Auto-recovery has been stopped, but TCP port 5555 is still listening after sending usb:.\n\nToggle USB debugging off and on in Developer options or reboot to close it.</string>
     <string name="settings_use_system_color">Use system theme color</string>
     <string name="settings_home_items">Home items</string>
+    <string name="settings_item_dfroot">Start with DirtyFrag temporary root</string>
     <string name="settings_item_wireless_adb">Start via Wireless debugging</string>
     <string name="settings_item_adb">Start by connecting to a computer</string>
     <string name="settings_item_terminal">Use Whizuku in terminal apps</string>
@@ -194,7 +210,14 @@ With %1$s, in any terminal app, you can connect to and interact with the shell r
 
     <!-- Starter -->
     <string name="starter">Starter</string>
-    <string name="starting_root_shell" translatable="false">Starting root shell…</string>
+    <string name="starter_shell_failed">Could not open a root shell. Check your root manager and try again.</string>
+    <string name="starter_root_failed">The root startup command failed (exit code %1$d).</string>
+    <string name="starter_adb">Starting with ADB on port %1$d…</string>
+    <string name="starter_adb_authorization">Waiting for ADB authorization on this device…</string>
+    <string name="starter_waiting">Waiting for the service (attempt %1$d of %2$d)…</string>
+    <string name="starter_retry">Service not detected. Retrying…</string>
+    <string name="starter_timeout">Service not detected after %1$d attempts.</string>
+    <string name="starter_success">Service started. This window will close in 3 seconds.</string>
     <string name="start_with_root_failed">Can\'t start service because root permission is not granted or this device is not rooted.</string>
 
     <!-- Misc -->

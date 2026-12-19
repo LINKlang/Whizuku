@@ -104,6 +104,7 @@ class SettingsActivity : AppActivity() {
         var blackNightTheme by remember { mutableStateOf(ThemeHelper.isBlackNightTheme(context)) }
         var useSystemColor by remember { mutableStateOf(ThemeHelper.isUsingSystemColor()) }
 
+        var itemDfroot by remember { mutableStateOf(ShizukuSettings.isItemVisible(ShizukuSettings.ITEM_DFROOT)) }
         var itemWirelessAdb by remember { mutableStateOf(ShizukuSettings.isItemVisible(ShizukuSettings.ITEM_WIRELESS_ADB)) }
         var autoActivateWadb by remember { mutableStateOf(ShizukuSettings.isAutoActivateWadbEnabled()) }
         var itemAdb by remember { mutableStateOf(ShizukuSettings.isItemVisible(ShizukuSettings.ITEM_ADB)) }
@@ -133,6 +134,11 @@ class SettingsActivity : AppActivity() {
                                 onUseSystemColorChange = {
                                     ShizukuSettings.setUsingSystemColorState(it)
                                     useSystemColor = it
+                                },
+                                itemDfroot = itemDfroot,
+                                onItemDfrootChange = {
+                                    ShizukuSettings.setItemVisible(ShizukuSettings.ITEM_DFROOT, it)
+                                    itemDfroot = it
                                 },
                                 itemWirelessAdb = itemWirelessAdb,
                                 onItemWirelessAdbChange = {
@@ -267,6 +273,8 @@ class SettingsActivity : AppActivity() {
         onBlackNightThemeChange: (Boolean) -> Unit,
         useSystemColor: Boolean,
         onUseSystemColorChange: (Boolean) -> Unit,
+        itemDfroot: Boolean,
+        onItemDfrootChange: (Boolean) -> Unit,
         itemWirelessAdb: Boolean,
         onItemWirelessAdbChange: (Boolean) -> Unit,
         autoActivateWadb: Boolean,
@@ -361,6 +369,14 @@ class SettingsActivity : AppActivity() {
                     ListHeader {
                         Text(stringResource(R.string.settings_home_items))
                     }
+                }
+                item {
+                    SwitchButton(
+                        checked = itemDfroot,
+                        onCheckedChange = onItemDfrootChange,
+                        label = { Text(stringResource(R.string.settings_item_dfroot)) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
                 item {
                     SwitchButton(

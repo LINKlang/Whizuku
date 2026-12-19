@@ -108,6 +108,8 @@ import moe.shizuku.manager.management.appsViewModel
 import moe.shizuku.manager.model.ServiceStatus
 import moe.shizuku.manager.settings.SettingsActivity
 import moe.shizuku.manager.shell.ShellTutorialActivity
+import moe.shizuku.manager.starter.DfrootRoot
+import moe.shizuku.manager.starter.DfrootStarterActivity
 import moe.shizuku.manager.starter.Starter
 import moe.shizuku.manager.starter.StarterActivity
 import moe.shizuku.manager.ui.components.DynamicButtonGroup
@@ -215,7 +217,13 @@ class HomeActivity : AppActivity() {
         homeModel.serviceStatus.observe(this) {
             if (it.status == Status.SUCCESS) {
                 val status = homeModel.serviceStatus.value?.data ?: return@observe
-                ShizukuSettings.setLastLaunchMode(if (status.uid == 0) ShizukuSettings.LaunchMethod.ROOT else ShizukuSettings.LaunchMethod.ADB)
+                if (status.uid == 0) {
+                    if (ShizukuSettings.getLastLaunchMode() != ShizukuSettings.LaunchMethod.DFROOT) {
+                        ShizukuSettings.setLastLaunchMode(ShizukuSettings.LaunchMethod.ROOT)
+                    }
+                } else {
+                    ShizukuSettings.setLastLaunchMode(ShizukuSettings.LaunchMethod.ADB)
+                }
             }
         }
 
@@ -227,13 +235,17 @@ class HomeActivity : AppActivity() {
                 if (!ShizukuSettings.isUserStopped()) {
                     TcpAdbManager.tryRecoverOnAppOpen(this)
                 }
-            } else {
+            } else if (!ShizukuSettings.isUserStopped()) {
                 val lastLaunchMode = ShizukuSettings.getLastLaunchMode()
                 if (lastLaunchMode == ShizukuSettings.LaunchMethod.ROOT) {
                     val intent = Intent(this, StarterActivity::class.java).apply {
                         putExtra(StarterActivity.EXTRA_IS_ROOT, true)
                     }
                     startActivity(intent)
+                } else if (lastLaunchMode == ShizukuSettings.LaunchMethod.DFROOT) {
+                    if (DfrootRoot.isAvailable()) {
+                        startActivity(Intent(this, DfrootStarterActivity::class.java))
+                    }
                 } else if (lastLaunchMode == ShizukuSettings.LaunchMethod.ADB) {
                     val port = EnvironmentUtils.getAdbTcpPort()
                     if (port > 0) {
@@ -294,11 +306,13 @@ class HomeActivity : AppActivity() {
         val running = status.isRunning
         val isPrimaryUser = UserHandleCompat.myUserId() == 0
 
+        var itemDfrootVisible by remember { mutableStateOf(ShizukuSettings.isItemVisible(ShizukuSettings.ITEM_DFROOT)) }
         var itemWirelessAdbVisible by remember { mutableStateOf(ShizukuSettings.isItemVisible(ShizukuSettings.ITEM_WIRELESS_ADB)) }
         var itemAdbVisible by remember { mutableStateOf(ShizukuSettings.isItemVisible(ShizukuSettings.ITEM_ADB)) }
         var itemTerminalVisible by remember { mutableStateOf(ShizukuSettings.isItemVisible(ShizukuSettings.ITEM_TERMINAL)) }
 
         updateItemVisibility = {
+            itemDfrootVisible = ShizukuSettings.isItemVisible(ShizukuSettings.ITEM_DFROOT)
             itemWirelessAdbVisible = ShizukuSettings.isItemVisible(ShizukuSettings.ITEM_WIRELESS_ADB)
             itemAdbVisible = ShizukuSettings.isItemVisible(ShizukuSettings.ITEM_ADB)
             itemTerminalVisible = ShizukuSettings.isItemVisible(ShizukuSettings.ITEM_TERMINAL)
@@ -483,6 +497,11 @@ class HomeActivity : AppActivity() {
                         if (isPrimaryUser) {
                             item {
                                 StartRootCard()
+                            }
+                            if (itemDfrootVisible) {
+                                item {
+                                    StartDfrootCard()
+                                }
                             }
 
                             if (itemWirelessAdbVisible) {
@@ -1047,6 +1066,21 @@ class HomeActivity : AppActivity() {
                     putExtra(StarterActivity.EXTRA_IS_ROOT, true)
                 }
                 context.startActivity(intent)
+            }
+        )
+    }
+
+    @Composable
+    private fun StartDfrootCard() {
+        val context = this@HomeActivity
+        HomeCard(
+            title = context.getString(R.string.home_dfroot_title),
+            summary = context.getString(R.string.home_dfroot_description),
+            iconRes = R.drawable.ic_root_24dp,
+            onClick = {
+                homeModel.userStopped = false
+                TcpAdbManager.onManualStartInitiated()
+                context.startActivity(Intent(context, DfrootStarterActivity::class.java))
             }
         )
     }

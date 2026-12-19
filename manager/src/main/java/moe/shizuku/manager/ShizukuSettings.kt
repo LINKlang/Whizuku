@@ -18,6 +18,7 @@ object ShizukuSettings {
     const val NIGHT_MODE = "night_mode"
     const val LANGUAGE = "language"
     const val KEEP_START_ON_BOOT = "start_on_boot"
+    const val ITEM_DFROOT = "item_dfroot"
     const val ITEM_WIRELESS_ADB = "item_wireless_adb"
     const val ITEM_ADB = "item_adb"
     const val ITEM_TERMINAL = "item_terminal"
@@ -69,6 +70,7 @@ object ShizukuSettings {
         const val UNKNOWN = -1
         const val ROOT = 0
         const val ADB = 1
+        const val DFROOT = 2
     }
 
     fun getLastLaunchMode(): Int {
